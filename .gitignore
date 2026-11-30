@@ -1,0 +1,12 @@
+# dependencies and build output never belong in the repo
+node_modules/
+dist/
+*.tgz
+*.zip
+*.log
+
+# editor and OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

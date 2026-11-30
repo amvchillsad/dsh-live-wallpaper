@@ -1,0 +1,4 @@
+- insert:
+    - id: ui-live-wallpaper
+      name: 'dsh-live-wallpaper'
+      config: {}

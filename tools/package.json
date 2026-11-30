@@ -1,0 +1,6 @@
+{
+  "name": "dsh-live-wallpaper-tools",
+  "private": true,
+  "type": "commonjs",
+  "description": "Build and verification scripts; kept CommonJS on purpose so they run the same in a working copy and in a repository checkout."
+}

@@ -1,0 +1,53 @@
+{
+  "name": "dsh-live-wallpaper",
+  "version": "1.0.11",
+  "type": "module",
+  "description": "Replaces the DeepSeek Harness app background with your own image, GIF animation or looping video, with a see-through interface.",
+  "license": "MIT",
+  "author": "amvchillsad",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amvchillsad/dsh-live-wallpaper.git"
+  },
+  "homepage": "https://github.com/amvchillsad/dsh-live-wallpaper#readme",
+  "bugs": {
+    "url": "https://github.com/amvchillsad/dsh-live-wallpaper/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "wallpaper",
+    "background",
+    "theme"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "icon": "./icon.svg",
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  }
+}
