@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Live app background",
-    "description": "Replaces the app background with your own image, GIF animation or looping video. Open Settings, then App background: pick a file or paste a direct address, and tune fill, blur, darkening, interface opacity and the veil that keeps text readable."
+    "description": "Replaces the app background with your own image, GIF animation or looping video. Open Settings, then App background: pick a file or paste a direct address, and tune fill, blur, darkening, interface opacity and the veil that keeps text readable.",
+    "detail": "docs/DETAIL.md"
   }
 }

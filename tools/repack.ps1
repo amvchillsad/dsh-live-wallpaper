@@ -43,6 +43,10 @@ foreach ($file in $include) {
 }
 $locale = Join-Path $Source 'locale'
 if (Test-Path $locale) { Copy-Item $locale (Join-Path $package 'locale') -Recurse -Force }
+# The detail documents each locale points at; a declared but missing file is an
+# error on the plugin page, so they have to travel with the package.
+$docs = Join-Path $Source 'docs'
+if (Test-Path $docs) { Copy-Item $docs (Join-Path $package 'docs') -Recurse -Force }
 
 $tarball = Join-Path $Dist ("{0}-{1}.tgz" -f $name, $version)
 if (Test-Path $tarball) { Remove-Item $tarball -Force }

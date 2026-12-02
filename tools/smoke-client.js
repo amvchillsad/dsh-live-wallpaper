@@ -322,6 +322,46 @@ function createRuntime(options) {
     }
   }
 
+  // A locale service that behaves like the real one: an active language that can
+  // be flipped, bind() reading it at call time, and register() refusing a
+  // language the namespace already carries.
+  let activeLocale = 'ru'
+  const localeListeners = new Set()
+  const localeRegistry = new Map()
+  const fakeLocale = {
+    register(ns, localeOrDicts, dict) {
+      const pairs = typeof localeOrDicts === 'string' ? [[localeOrDicts, dict]] : Object.entries(localeOrDicts)
+      let languages = localeRegistry.get(ns)
+      if (languages === undefined) {
+        languages = new Map()
+        localeRegistry.set(ns, languages)
+      }
+      for (const [locale] of pairs) {
+        if (languages.has(locale)) throw new Error(`locale namespace "${ns}" already has locale "${locale}"`)
+      }
+      for (const [locale, entries] of pairs) languages.set(locale, entries)
+      return () => {
+        for (const [locale, entries] of pairs) {
+          if (languages.get(locale) === entries) languages.delete(locale)
+        }
+      }
+    },
+    bind(ns) {
+      return (key) => {
+        const languages = localeRegistry.get(ns)
+        const value = languages?.get(activeLocale)?.[key] ?? languages?.get('en')?.[key]
+        return value !== undefined ? value : key
+      }
+    },
+    subscribe(listener) {
+      localeListeners.add(listener)
+      return () => localeListeners.delete(listener)
+    },
+    getSnapshot() {
+      return { active: activeLocale, locales: [], revision: 0 }
+    },
+  }
+
   const ctx = {
     effect(callback) {
       const cleanup = callback()
@@ -331,34 +371,35 @@ function createRuntime(options) {
     slots: {
       inject(key, register) {
         if (key !== 'settings.section') throw new Error(`unexpected slot inject: ${key}`)
-        register()
+        // The injection owns the callback's cleanup, exactly like the real slot
+        // service: collapsing the slot (or unloading the plugin) disposes it.
+        const cleanup = register()
+        if (typeof cleanup === 'function') effects.push(cleanup)
       },
       register(options, component) {
-        registered.push({ options, component })
-        return () => {}
-      },
-    },
-    locale: {
-      register() {},
-      bind() {
-        return (key) => {
-          const ru = {
-            'section.nav': 'Фон приложения',
-            'source.file': 'Текущий файл',
-            'kind.image': 'изображение',
-            'kind.gif': 'GIF-анимация',
-            'kind.video': 'видео',
-          }
-          return ru[key] ?? key
+        const entry = { options, component }
+        registered.push(entry)
+        return () => {
+          const index = registered.indexOf(entry)
+          if (index !== -1) registered.splice(index, 1)
         }
       },
     },
-    get() {
-      return undefined
+    locale: fakeLocale,
+    get(name) {
+      return name === 'locale' ? fakeLocale : undefined
     },
   }
 
   vm.runInContext(source, context, { filename: 'client.js' })
+
+  // Simulate a page where this namespace already carries both languages: the
+  // module is re-applied without its earlier dictionaries being disposed, so
+  // every register() call throws. The plugin must still bind the translator.
+  if (options.seedDictionaries === true) {
+    fakeLocale.register('dsh-live-wallpaper', 'en', { 'section.nav': 'App background' })
+    fakeLocale.register('dsh-live-wallpaper', 'ru', { 'section.nav': 'Фон приложения' })
+  }
 
   return {
     document,
@@ -374,6 +415,17 @@ function createRuntime(options) {
       const plugin = loaderCall.factory(require)
       plugin.apply(ctx)
       return plugin
+    },
+    setLocale(id) {
+      activeLocale = id
+      for (const listener of [...localeListeners]) listener()
+    },
+    dictionariesFor(language) {
+      return localeRegistry.get('dsh-live-wallpaper')?.get(language) ?? {}
+    },
+    dispose() {
+      for (const cleanup of [...effects]) cleanup()
+      effects.length = 0
     },
   }
 }
@@ -398,6 +450,74 @@ async function main() {
     check(options.name === 'settings.section', 'settings registration must target settings.section')
     check(typeof options.label === 'function' && options.label() === 'Фон приложения', 'section label must be localized')
     check(typeof runtime.registered[0].component === 'function', 'the section must register a component')
+
+    /* A language switch must re-register the section, because the shell caches
+       the projected label and does not follow locale state itself. */
+    const firstEntry = runtime.registered[0]
+    runtime.setLocale('en')
+    check(runtime.registered.length === 1, 'locale switch must leave exactly one settings section')
+    check(runtime.registered[0] !== firstEntry, 'locale switch must replace the registration, not reuse it')
+    const switched = runtime.registered[0]?.options ?? {}
+    check(switched.id === 'app-wallpaper', 'the re-registered section must keep its id')
+    check(typeof switched.label === 'function' && switched.label() === 'App background',
+      'section label must follow the active locale after a switch')
+    runtime.setLocale('ru')
+    check(runtime.registered[0]?.options?.label?.() === 'Фон приложения', 'switching back must restore the Russian label')
+  }
+
+  /* 1b. Hot reload: the module is applied again in the same page, so the
+     dictionaries are already registered and re-registering throws. The bound
+     translator must survive that, otherwise the whole page falls back to the
+     built-in copy in the wrong language. */
+  {
+    const runtime = createRuntime({})
+    runtime.mount()
+    await flush()
+    runtime.setLocale('en')
+    check(runtime.registered[0]?.options?.label?.() === 'App background', 'hot reload: label must be English before the reload')
+    runtime.dispose()
+    runtime.mount()
+    await flush()
+    check(runtime.registered.length === 1, 'hot reload: exactly one section after re-applying')
+    check(runtime.registered[0]?.options?.label?.() === 'App background',
+      'hot reload: the label must still resolve through the locale service, not the fallback')
+    runtime.setLocale('ru')
+    check(runtime.registered[0]?.options?.label?.() === 'Фон приложения', 'hot reload: switching back must still work')
+  }
+
+  /* 1c. Dictionaries already present: register() throws, and the translator must
+     still be bound to the service instead of the built-in copy. */
+  {
+    const runtime = createRuntime({ seedDictionaries: true })
+    runtime.mount()
+    await flush()
+    runtime.setLocale('en')
+    check(runtime.registered[0]?.options?.label?.() === 'App background',
+      'pre-registered dictionaries: the label must still come from the locale service')
+    runtime.setLocale('ru')
+    check(runtime.registered[0]?.options?.label?.() === 'Фон приложения',
+      'pre-registered dictionaries: switching back must still work')
+  }
+
+  /* 1d. Both dictionaries must carry exactly the same keys, otherwise a language
+     silently shows raw keys where the other one has text. */
+  {
+    const runtime = createRuntime({})
+    runtime.mount()
+    await flush()
+    const english = runtime.dictionariesFor('en')
+    const russian = runtime.dictionariesFor('ru')
+    const englishKeys = Object.keys(english).sort()
+    const russianKeys = Object.keys(russian).sort()
+    check(englishKeys.length > 40, `the English dictionary must be complete, got ${englishKeys.length} keys`)
+    const onlyEnglish = englishKeys.filter((key) => !(key in russian))
+    const onlyRussian = russianKeys.filter((key) => !(key in english))
+    check(onlyEnglish.length === 0, `keys missing in the Russian dictionary: ${onlyEnglish.join(', ')}`)
+    check(onlyRussian.length === 0, `keys missing in the English dictionary: ${onlyRussian.join(', ')}`)
+    check(english['section.nav'] === 'App background', 'English must name the section in English')
+    check(russian['section.nav'] === 'Фон приложения', 'Russian must name the section in Russian')
+    const untranslated = englishKeys.filter((key) => /[\u0400-\u04FF]/.test(String(english[key])))
+    check(untranslated.length === 0, `English dictionary still has Russian text in: ${untranslated.join(', ')}`)
   }
 
   /* 2. Stored image: layer, veil, marker and variables appear. */

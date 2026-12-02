@@ -79,6 +79,7 @@ for (const entry of ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'l
 }
 
 /* Locales ----------------------------------------------------------------- */
+let detailDeclared = false
 for (const locale of ['en', 'ru']) {
   const dictionary = readJson(path.join(bundleDir, 'locale', `${locale}.json`))
   check(typeof dictionary?.meta?.title === 'string' && dictionary.meta.title.length > 3,
@@ -86,9 +87,19 @@ for (const locale of ['en', 'ru']) {
   check(typeof dictionary?.meta?.description === 'string' && dictionary.meta.description.length > 20,
     `locale/${locale}.json: missing meta.description`)
   if (typeof dictionary?.meta?.detail === 'string') {
-    check(fs.existsSync(path.join(bundleDir, dictionary.meta.detail)),
+    detailDeclared = true
+    const detailPath = path.join(bundleDir, dictionary.meta.detail)
+    check(fs.existsSync(detailPath),
       `locale/${locale}.json: meta.detail points to a missing file`)
+    if (fs.existsSync(detailPath)) {
+      check(fs.statSync(detailPath).size <= 1024 * 1024, `locale/${locale}.json: meta.detail exceeds 1 MiB`)
+    }
   }
+}
+// A declared detail document must ship, otherwise a packed install shows the
+// failure state on the plugin page instead of falling back to the README.
+if (detailDeclared) {
+  check(filesField.includes('docs'), 'package.json: "files" must list "docs" when a locale declares meta.detail')
 }
 
 /* Icon -------------------------------------------------------------------- */

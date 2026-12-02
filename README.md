@@ -6,7 +6,7 @@
 зацикленное видео фоном всего приложения и делает интерфейс полупрозрачным, чтобы
 этот фон было видно.
 
-- Версия: **1.0.11**
+- Версия: **1.1.0**
 - Проверено на: DSH Desktop **0.2.2-rc.5**, Windows
 - Зависимостей нет: bundle из клиентской половины (слой фона + страница настроек)
   и пустой Host-половины
@@ -29,7 +29,7 @@ dsh plugin --profile desktop add github:amvchillsad/dsh-live-wallpaper
 настоящая копия, и папку с архивом можно удалять:
 
 ```powershell
-dsh plugin --profile desktop add "C:\путь\к\dsh-live-wallpaper-1.0.11.tgz"
+dsh plugin --profile desktop add "C:\путь\к\dsh-live-wallpaper-1.1.0.tgz"
 ```
 
 ### 3. Из папки (для правок)

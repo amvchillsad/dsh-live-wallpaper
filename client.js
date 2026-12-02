@@ -1136,18 +1136,53 @@ html[${MARK_ATTR}="on"][data-dshw-whale="hidden"] canvas[data-home-whale] {
      * @param ctx - client plugin context.
      * @returns translator function.
      */
+    /**
+     * Register this plugin's dictionaries and bind a translator.
+     *
+     * `locale.register` throws when the namespace already carries that language,
+     * which happens whenever the module is applied a second time in the same page
+     * (a hot reload). Each language is therefore registered on its own, and the
+     * failure to re-register must never cost us `bind`: without the bound
+     * translator the whole page falls back to the built-in copy instead of the
+     * active language.
+     * @param ctx - client plugin context.
+     * @returns the translator and a disposer removing the registered dictionaries.
+     */
     function bindLocale(ctx) {
-      try {
-        const locale = ctx.locale
-        if (locale !== undefined && typeof locale.register === 'function' && typeof locale.bind === 'function') {
-          locale.register(NS, 'en', DICTIONARY.en)
-          locale.register(NS, 'ru', DICTIONARY.ru)
-          return locale.bind(NS)
-        }
-      } catch (error) {
-        console.warn('[live-wallpaper] locale service unavailable, using built-in copy:', error)
+      const emergency = (key) => DICTIONARY.ru[key] ?? DICTIONARY.en[key] ?? key
+      const locale = ctx.locale
+      if (locale === undefined || typeof locale.bind !== 'function') {
+        return { translate: emergency, dispose: () => {} }
       }
-      return (key) => DICTIONARY.ru[key] ?? DICTIONARY.en[key] ?? key
+      const disposers = []
+      if (typeof locale.register === 'function') {
+        for (const language of ['en', 'ru']) {
+          try {
+            const dispose = locale.register(NS, language, DICTIONARY[language])
+            if (typeof dispose === 'function') disposers.push(dispose)
+          } catch (error) {
+            // Already registered by a previous application of this module.
+          }
+        }
+      }
+      let translate = emergency
+      try {
+        translate = locale.bind(NS)
+      } catch (error) {
+        console.warn('[live-wallpaper] locale service refused to bind, using built-in copy:', error)
+      }
+      return {
+        translate,
+        dispose: () => {
+          for (const dispose of disposers) {
+            try {
+              dispose()
+            } catch (error) {
+              // A dictionary already gone is not an error worth reporting.
+            }
+          }
+        },
+      }
     }
 
     /* ------------------------------------------------------------------ *
@@ -1699,7 +1734,8 @@ html[${MARK_ATTR}="on"][data-dshw-whale="hidden"] canvas[data-home-whale] {
           },
         }
 
-        const t = bindLocale(ctx)
+        const { translate: t, dispose: disposeDictionaries } = bindLocale(ctx)
+        ctx.effect(() => disposeDictionaries)
 
         // The window-control plate and the sidebar column both need the theme's
         // sidebar colour, so read it once before any override exists.
@@ -1809,8 +1845,21 @@ html[${MARK_ATTR}="on"][data-dshw-whale="hidden"] canvas[data-home-whale] {
 
         const Page = createPage(store, t, actions)
 
-        ctx.slots.inject('settings.section', () =>
-          ctx.slots.register(
+        /* The Settings navigation caches the projected label, and the shell does
+           not subscribe to locale state itself: a section that wants its title to
+           follow the language has to re-register with fresh text. The translate
+           function reads the active locale at call time, so re-registering only
+           when the text actually changed keeps the churn to one switch. */
+        let disposeSection = null
+        let shownLabel = null
+        let slotReady = false
+        const syncSection = () => {
+          if (!slotReady) return
+          const label = t('section.nav')
+          if (label === shownLabel) return
+          shownLabel = label
+          disposeSection?.()
+          disposeSection = ctx.slots.register(
             {
               name: 'settings.section',
               id: 'app-wallpaper',
@@ -1821,7 +1870,25 @@ html[${MARK_ATTR}="on"][data-dshw-whale="hidden"] canvas[data-home-whale] {
               locale: NS,
             },
             Page,
-          ))
+          )
+        }
+
+        ctx.slots.inject('settings.section', () => {
+          slotReady = true
+          syncSection()
+          return () => {
+            slotReady = false
+            disposeSection?.()
+            disposeSection = null
+            shownLabel = null
+          }
+        })
+
+        ctx.effect(() => {
+          const locale = ctx.get('locale')
+          if (locale === undefined || typeof locale.subscribe !== 'function') return undefined
+          return locale.subscribe(() => syncSection())
+        })
       },
     }
   },

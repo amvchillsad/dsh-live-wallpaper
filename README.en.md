@@ -6,7 +6,7 @@ A plugin for **DeepSeek Harness**: puts your own image, GIF animation or looping
 video behind the whole app and makes the interface see-through, so the background
 is actually visible.
 
-- Version: **1.0.11**
+- Version: **1.1.0**
 - Tested on: DSH Desktop **0.2.2-rc.5**, Windows
 - No dependencies: a bundle with a Client half (background layer + settings page)
   and an empty Host half
@@ -29,7 +29,7 @@ Build the `.tgz` (see Development) and install it as a file - the profile then
 holds a real copy, so the archive folder can be deleted afterwards:
 
 ```powershell
-dsh plugin --profile desktop add "C:\path\to\dsh-live-wallpaper-1.0.11.tgz"
+dsh plugin --profile desktop add "C:\path\to\dsh-live-wallpaper-1.1.0.tgz"
 ```
 
 ### 3. From a folder (for development)
